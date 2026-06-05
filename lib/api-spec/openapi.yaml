@@ -1,0 +1,458 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Mapro API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: mindmap
+    description: Mind Map and concept operations
+  - name: progress
+    description: User progress operations
+  - name: leaderboard
+    description: Leaderboard operations
+  - name: profile
+    description: User profile operations
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /mindmap/{productId}:
+    get:
+      operationId: getMindMap
+      tags: [mindmap]
+      summary: Get mind map with user progress
+      description: Returns the full mind map structure for a product, including node states for the authenticated user (or guest)
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: guestBranchId
+          in: query
+          required: false
+          schema:
+            type: ["integer", "null"]
+          description: Branch ID already explored as a guest
+      responses:
+        "200":
+          description: Mind map data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MindMapData"
+
+  /products:
+    get:
+      operationId: getProducts
+      tags: [mindmap]
+      summary: List all active products
+      responses:
+        "200":
+          description: List of products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /concepts/{conceptLevelId}:
+    get:
+      operationId: getConceptCard
+      tags: [mindmap]
+      summary: Get a concept card with all content and resources
+      parameters:
+        - name: conceptLevelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Concept card data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConceptCard"
+        "404":
+          description: Not found
+
+  /concepts/{conceptLevelId}/mcqs:
+    get:
+      operationId: getConceptMcqs
+      tags: [mindmap]
+      summary: Get MCQs for a concept level
+      parameters:
+        - name: conceptLevelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of MCQs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McqQuestion"
+
+  /progress/complete:
+    post:
+      operationId: completeConceptLevel
+      tags: [progress]
+      summary: Mark a concept level as complete and award points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConceptCompletionInput"
+      responses:
+        "200":
+          description: Completion result with points, badges, unlocks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletionResult"
+        "401":
+          description: Unauthorized
+
+  /progress/mcq:
+    post:
+      operationId: submitMcqAnswer
+      tags: [progress]
+      summary: Submit an MCQ answer and get feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McqAnswerInput"
+      responses:
+        "200":
+          description: MCQ feedback with points awarded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McqFeedback"
+        "401":
+          description: Unauthorized
+
+  /leaderboard/{productId}:
+    get:
+      operationId: getLeaderboard
+      tags: [leaderboard]
+      summary: Get leaderboard for a product
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Leaderboard entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeaderboardEntry"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get current user's profile with badges and points
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: Unauthorized
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Product:
+      type: object
+      required: [id, name, description, tier, status]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        coverImage:
+          type: ["string", "null"]
+        tier:
+          type: string
+          enum: [free, paid]
+        status:
+          type: string
+          enum: [active, archived]
+
+    Branch:
+      type: object
+      required: [id, name, description, icon, displayOrder]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        displayOrder:
+          type: integer
+
+    ConceptNode:
+      type: object
+      required: [id, conceptId, name, levelNumber, isNewAtThisLevel, state]
+      properties:
+        id:
+          type: integer
+        conceptId:
+          type: integer
+        name:
+          type: string
+        levelNumber:
+          type: integer
+        isNewAtThisLevel:
+          type: boolean
+        state:
+          type: string
+          enum: [unvisited, in_progress, completed, locked]
+        pointsEarned:
+          type: ["integer", "null"]
+
+    BranchWithNodes:
+      type: object
+      required: [branch, nodes]
+      properties:
+        branch:
+          $ref: "#/components/schemas/Branch"
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConceptNode"
+
+    MindMapData:
+      type: object
+      required: [product, branches]
+      properties:
+        product:
+          $ref: "#/components/schemas/Product"
+        branches:
+          type: array
+          items:
+            $ref: "#/components/schemas/BranchWithNodes"
+
+    Resource:
+      type: object
+      required: [id, title, url, type]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        author:
+          type: string
+        type:
+          type: string
+          enum: [newsletter, podcast, article, video, book]
+        url:
+          type: string
+
+    ConceptCard:
+      type: object
+      required: [id, conceptId, conceptName, levelNumber, analogy, bridge, formalDefinition, productExample]
+      properties:
+        id:
+          type: integer
+        conceptId:
+          type: integer
+        conceptName:
+          type: string
+        levelNumber:
+          type: integer
+        analogy:
+          type: string
+        bridge:
+          type: string
+        formalDefinition:
+          type: string
+        productExample:
+          type: string
+        isNewAtThisLevel:
+          type: boolean
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/Resource"
+
+    McqQuestion:
+      type: object
+      required: [id, question, optionA, optionB, optionC, optionD]
+      properties:
+        id:
+          type: integer
+        question:
+          type: string
+        optionA:
+          type: string
+        optionB:
+          type: string
+        optionC:
+          type: string
+        optionD:
+          type: string
+
+    ConceptCompletionInput:
+      type: object
+      required: [conceptLevelId]
+      properties:
+        conceptLevelId:
+          type: integer
+
+    BadgeAwarded:
+      type: object
+      required: [id, name, description, branchName, levelNumber]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        branchName:
+          type: string
+        levelNumber:
+          type: integer
+
+    CompletionResult:
+      type: object
+      required: [pointsEarned, totalPoints, badgesAwarded, levelUnlocked]
+      properties:
+        pointsEarned:
+          type: integer
+        totalPoints:
+          type: integer
+        badgesAwarded:
+          type: array
+          items:
+            $ref: "#/components/schemas/BadgeAwarded"
+        levelUnlocked:
+          type: boolean
+        unlockedLevelNumber:
+          type: ["integer", "null"]
+
+    McqAnswerInput:
+      type: object
+      required: [mcqId, selectedOption]
+      properties:
+        mcqId:
+          type: integer
+        selectedOption:
+          type: string
+          enum: [a, b, c, d]
+
+    McqFeedback:
+      type: object
+      required: [correct, correctOption, explanation, pointsEarned]
+      properties:
+        correct:
+          type: boolean
+        correctOption:
+          type: string
+          enum: [a, b, c, d]
+        explanation:
+          type: string
+        pointsEarned:
+          type: integer
+
+    LeaderboardEntry:
+      type: object
+      required: [rank, userId, username, totalPoints, badgeCount]
+      properties:
+        rank:
+          type: integer
+        userId:
+          type: string
+        username:
+          type: string
+        totalPoints:
+          type: integer
+        badgeCount:
+          type: integer
+
+    BadgeSummary:
+      type: object
+      required: [id, name, branchName, levelNumber, earnedAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        branchName:
+          type: string
+        levelNumber:
+          type: integer
+        earnedAt:
+          type: string
+
+    UserProfile:
+      type: object
+      required: [userId, username, totalPoints, badges]
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        totalPoints:
+          type: integer
+        badges:
+          type: array
+          items:
+            $ref: "#/components/schemas/BadgeSummary"
+        leaderboardRank:
+          type: ["integer", "null"]
